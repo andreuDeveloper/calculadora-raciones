@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de raciones</title>
+<meta name="description" content="Reparte comida ya cocinada en raciones según lo pesado en crudo.">
+<meta name="theme-color" content="#c2410c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bg:#f7f5f0;--card:#fff;--ink:#222;--mute:#6b6b6b;--acc:#c2410c;--line:#e5e1d8}
+  @media (prefers-color-scheme:dark){:root{--bg:#1c1b19;--card:#262522;--ink:#f1efe9;--mute:#a09d94;--acc:#fb923c;--line:#3a3834}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:16px;max-width:480px;margin-inline:auto}
+  h1{font-size:20px;margin:4px 0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:8px;margin:8px 0}
+  input{font-size:17px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}
+  input.name{flex:1}
+  input.num{width:96px;text-align:right;font-size:20px}
+  input.full{width:100%}
+  input.tara{width:72px;text-align:right;font-size:15px;padding:5px 8px}
+  .u{color:var(--mute);width:14px}
+  .x{width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--mute);font-size:18px;cursor:pointer;flex:none}
+  .x.hide{visibility:hidden}
+  .btn{width:100%;margin-top:6px;padding:10px;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--acc);font-size:15px;cursor:pointer}
+  .btn.solid{border:0;background:var(--acc);color:#fff;font-weight:600;margin-top:10px}
+  .lbl{font-size:13px;color:var(--mute);margin:12px 0 2px}
+  .tot{font-size:14px;color:var(--mute);margin-top:8px}
+  .res{padding:10px 0;border-top:1px solid var(--line)}
+  .res:first-of-type{border-top:0}
+  .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .top span{font-size:16px;overflow:hidden;text-overflow:ellipsis}
+  .top b{font-size:30px;color:var(--acc);white-space:nowrap}
+  .sub{font-size:12px;color:var(--mute);margin-top:2px}
+  .scale{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-top:6px}
+  .scale strong{color:var(--ink);margin-left:auto;font-size:15px}
+  .note{font-size:13px;color:var(--mute);line-height:1.4}
+  .reset{background:none;border:0;color:var(--mute);font-size:13px;text-decoration:underline;cursor:pointer;padding:8px 0}
+</style>
+</head>
+<body>
+<h1>⚖️ Calculadora de raciones</h1>
+
+<div class="card">
+  <h2>1 · Raciones en crudo / seco</h2>
+  <input class="full" id="baseName" placeholder="Alimento base (pasta, arroz, patata…)">
+  <div class="lbl">Cuánto se pone cada uno</div>
+  <div id="rations"></div>
+  <button class="btn" id="addR">+ Añadir ración</button>
+  <div class="tot" id="dryTot"></div>
+</div>
+
+<div class="card">
+  <h2>2 · Lo que pesáis ahora (cocinado)</h2>
+  <div class="row"><input class="name" id="cookedLbl" disabled value="Alimento base cocido"><input class="num" id="cooked" type="number" inputmode="decimal" placeholder="0"><span class="u">g</span></div>
+  <div class="tot" id="factor"></div>
+  <div class="lbl">Otros (sofrito, verdura, salsa…)</div>
+  <div id="others"></div>
+  <button class="btn" id="addO">+ Añadir otro</button>
+  <div class="tot" id="mixTot"></div>
+</div>
+
+<div class="card">
+  <h2>3 · Qué poner en cada plato (ya mezclado)</h2>
+  <div id="results"></div>
+  <button class="btn solid" id="copy">Copiar resultado</button>
+</div>
+
+<p class="note">Pesad sin la olla. Mezclad todo bien y llenad cada plato hasta el peso grande. Si apuntas lo que pesa el plato o tupper vacío, abajo te sale la lectura que debe marcar la báscula sin tarar.</p>
+<button class="reset" id="reset">Restablecer todo</button>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='calculadora-raciones-v1';
+const DEFAULT=()=>({baseName:'',cooked:'',
+  rations:[{n:'Ración 1',g:150,t:''},{n:'Ración 2',g:200,t:''},{n:'Ración 3',g:100,t:''}],
+  others:[{n:'',g:''}]});
+let S=DEFAULT();
+try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);
+  if(p&&Array.isArray(p.rations)&&p.rations.length>=2&&Array.isArray(p.others)&&p.others.length>=1)S=Object.assign(DEFAULT(),p);}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+const rows=[]; // refs of result rows
+let lastText='';
+
+function renderRations(){
+  const box=$('rations'); box.innerHTML='';
+  S.rations.forEach((r,i)=>{
+    const row=document.createElement('div'); row.className='row';
+    row.innerHTML='<input class="name" placeholder="Ración '+(i+1)+'"><input class="num" type="number" inputmode="decimal"><span class="u">g</span><button class="x" aria-label="Quitar">✕</button>';
+    const [n,g,,x]=row.children;
+    n.value=r.n; g.value=r.g;
+    n.oninput=()=>{r.n=n.value;update()};
+    g.oninput=()=>{r.g=g.value;update()};
+    if(S.rations.length<=2) x.classList.add('hide');
+    x.onclick=()=>{if(S.rations.length>2){S.rations.splice(i,1);renderRations();renderResults();update()}};
+    box.appendChild(row);
+  });
+}
+function renderOthers(){
+  const box=$('others'); box.innerHTML='';
+  S.others.forEach((o,i)=>{
+    const row=document.createElement('div'); row.className='row';
+    row.innerHTML='<input class="name" placeholder="Nombre (opcional)"><input class="num" type="number" inputmode="decimal" placeholder="0"><span class="u">g</span><button class="x" aria-label="Quitar">✕</button>';
+    const [n,g,,x]=row.children;
+    n.value=o.n; g.value=o.g;
+    n.oninput=()=>{o.n=n.value;update()};
+    g.oninput=()=>{o.g=g.value;update()};
+    if(S.others.length<=1) x.classList.add('hide');
+    x.onclick=()=>{if(S.others.length>1){S.others.splice(i,1);renderOthers();update()}};
+    box.appendChild(row);
+  });
+}
+function renderResults(){
+  const box=$('results'); box.innerHTML=''; rows.length=0;
+  S.rations.forEach(r=>{
+    const d=document.createElement('div'); d.className='res';
+    d.innerHTML='<div class="top"><span></span><b></b></div><div class="sub"></div>'+
+      '<div class="scale">Plato vacío <input class="tara" type="number" inputmode="decimal" placeholder="0"> g<strong></strong></div>';
+    const t=d.querySelector('.tara'); t.value=r.t;
+    t.oninput=()=>{r.t=t.value;update()};
+    box.appendChild(d);
+    rows.push({name:d.querySelector('span'),big:d.querySelector('b'),sub:d.querySelector('.sub'),scale:d.querySelector('strong'),scaleBox:d.querySelector('.scale')});
+  });
+}
+const fmt=n=>String(Math.round(n));
+function update(){
+  const base=S.baseName.trim();
+  $('cookedLbl').value=(base?base[0].toUpperCase()+base.slice(1):'Alimento base')+' cocido';
+  const dt=S.rations.reduce((a,r)=>a+(+r.g||0),0);
+  const cooked=+S.cooked||0;
+  const oth=S.others.map((o,i)=>({n:o.n.trim()||('Otro'+(S.others.length>1?' '+(i+1):'')),g:+o.g||0}));
+  const t=cooked+oth.reduce((a,o)=>a+o.g,0);
+  $('dryTot').textContent='Total en crudo: '+fmt(dt)+' g';
+  $('mixTot').textContent=t?('Total mezclado: '+fmt(t)+' g'):'';
+  $('factor').textContent=(dt&&cooked)?('Factor de cocción: ×'+(cooked/dt).toFixed(2).replace('.',',')):'';
+  const lines=[]; const ok=t&&dt;
+  S.rations.forEach((r,i)=>{
+    const share=dt?(+r.g||0)/dt:0;
+    const w=t*share, tara=+r.t||0;
+    const name=(r.n.trim()||'Ración '+(i+1));
+    const parts=[(base||'Base')+' '+fmt(cooked*share)+' g'].concat(oth.filter(o=>o.g).map(o=>o.n+' '+fmt(o.g*share)+' g'));
+    const R=rows[i];
+    R.name.textContent=name+' · '+fmt(share*100)+'%';
+    R.big.textContent=ok?fmt(w)+' g':'–';
+    R.sub.textContent=ok?parts.join(' · '):'';
+    const show=ok&&tara>0;
+    R.scale.textContent=show?fmt(w+tara)+' g en báscula':'';
+    if(ok) lines.push(name+': '+fmt(w)+' g'+(tara>0?' (báscula '+fmt(w+tara)+' g con plato)':''));
+  });
+  lastText=lines.join('\n');
+  save();
+}
+$('addR').onclick=()=>{S.rations.push({n:'Ración '+(S.rations.length+1),g:'',t:''});renderRations();renderResults();update()};
+$('addO').onclick=()=>{S.others.push({n:'',g:''});renderOthers();update()};
+$('baseName').oninput=e=>{S.baseName=e.target.value;update()};
+$('cooked').oninput=e=>{S.cooked=e.target.value;update()};
+$('copy').onclick=async()=>{
+  const b=$('copy'); if(!lastText){b.textContent='Rellena los pesos primero';setTimeout(()=>b.textContent='Copiar resultado',1500);return}
+  let done=false;
+  try{await navigator.clipboard.writeText(lastText);done=true}catch(e){}
+  if(!done){try{const ta=document.createElement('textarea');ta.value=lastText;document.body.appendChild(ta);ta.select();done=document.execCommand('copy');ta.remove()}catch(e){}}
+  b.textContent=done?'Copiado ✓':'No se pudo copiar';
+  setTimeout(()=>b.textContent='Copiar resultado',1500);
+};
+$('reset').onclick=()=>{S=DEFAULT();init()};
+function init(){
+  $('baseName').value=S.baseName; $('cooked').value=S.cooked;
+  renderRations();renderOthers();renderResults();update();
+}
+init();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
