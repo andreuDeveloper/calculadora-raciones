@@ -68,6 +68,7 @@
   <h2>3 · Qué poner en cada plato (ya mezclado)</h2>
   <div id="results"></div>
   <button class="btn solid" id="copy">Copiar resultado</button>
+  <button class="btn" id="share">Compartir enlace</button>
 </div>
 
 <p class="note">Pesad sin la olla. Mezclad todo bien y llenad cada plato hasta el peso grande. Si apuntas lo que pesa el plato o tupper vacío, abajo te sale la lectura que debe marcar la báscula sin tarar.</p>
@@ -80,8 +81,13 @@ const DEFAULT=()=>({baseName:'',cooked:'',
   rations:[{n:'Ración 1',g:'',t:''},{n:'Ración 2',g:'',t:''}],
   others:[{n:'',g:''}]});
 let S=DEFAULT();
-try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);
-  if(p&&Array.isArray(p.rations)&&p.rations.length>=2&&Array.isArray(p.others)&&p.others.length>=1)S=Object.assign(DEFAULT(),p);}}catch(e){}
+// Acepta un estado guardado o compartido solo si tiene la forma esperada
+function load(raw){try{const p=JSON.parse(raw);
+  if(p&&Array.isArray(p.rations)&&p.rations.length>=2&&Array.isArray(p.others)&&p.others.length>=1){S=Object.assign(DEFAULT(),p);return true}}catch(e){}return false}
+try{const raw=localStorage.getItem(KEY);if(raw)load(raw)}catch(e){}
+// Un enlace compartido (?d=...) tiene prioridad sobre lo guardado; luego se limpia la URL
+try{const d=new URLSearchParams(location.search).get('d');
+  if(d!==null){load(d);history.replaceState(null,'',location.pathname+location.hash)}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 const rows=[]; // refs of result rows
@@ -166,6 +172,16 @@ $('copy').onclick=async()=>{
   if(!done){try{const ta=document.createElement('textarea');ta.value=lastText;document.body.appendChild(ta);ta.select();done=document.execCommand('copy');ta.remove()}catch(e){}}
   b.textContent=done?'Copiado ✓':'No se pudo copiar';
   setTimeout(()=>b.textContent='Copiar resultado',1500);
+};
+$('share').onclick=async()=>{
+  const b=$('share');
+  if(!/^(https?|file):$/.test(location.protocol)){b.textContent='Abre la app desde su dirección web para compartir';setTimeout(()=>b.textContent='Compartir enlace',2500);return}
+  const url=location.href.split(/[?#]/)[0]+'?d='+encodeURIComponent(JSON.stringify(S));
+  const flash=t=>{b.textContent=t;setTimeout(()=>b.textContent='Compartir enlace',1500)};
+  if(navigator.share){try{await navigator.share({title:'Calculadora de raciones',url});return}catch(e){if(e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(url);flash('Enlace copiado ✓');return}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=url;document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(ok){flash('Enlace copiado ✓');return}}catch(e){}
+  prompt('Copia este enlace:',url);
 };
 $('reset').onclick=()=>{S=DEFAULT();init()};
 function init(){
