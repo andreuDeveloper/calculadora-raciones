@@ -77,7 +77,7 @@
 const $=id=>document.getElementById(id);
 const KEY='calculadora-raciones-v1';
 const DEFAULT=()=>({baseName:'',cooked:'',
-  rations:[{n:'Ración 1',g:150,t:''},{n:'Ración 2',g:200,t:''},{n:'Ración 3',g:100,t:''}],
+  rations:[{n:'Ración 1',g:'',t:''},{n:'Ración 2',g:'',t:''}],
   others:[{n:'',g:''}]});
 let S=DEFAULT();
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);
